@@ -39,6 +39,8 @@ NEWS_QUERIES = [
     "digital payment fraud India",
 ]
 KEYWORDS = re.compile(r"fraud|cyber|breach|hack|leak|privacy|security|secure|scam|malware|ransomware|iot|wearable|upi|dpdp|data protection|phishing|cert-in", re.I)
+# a headline must also be about money, finance or IoT devices, so general tech news is left out
+FINANCE = re.compile(r"\bbank|\bupi\b|payment|fintech|\brbi\b|npci|\bcard|\bsebi\b|insur|\bloan|wallet|financ|\bsbi\b|\bhdfc|\bicici|\baxis\b|\bkotak|paytm|phonepe|india inc|listed|shareholder|share price|\bstock|investor|\biot\b|wearable|smartwatch|connected device|smart device|\batm|\bpos\b|dpdp|cert-in", re.I)
 MAX_HEADLINES = 10
 NEWS_DAYS = 30
 
@@ -141,7 +143,7 @@ def update_prices(px):
 
 def update_news():
     now = dt.datetime.now(dt.timezone.utc)
-    seen, items = set(), []
+    seen, items = [], []
     for q in NEWS_QUERIES:
         url = "https://news.google.com/rss/search?" + urllib.parse.urlencode(
             {"q": q + " when:%dd" % NEWS_DAYS, "hl": "en-IN", "gl": "IN", "ceid": "IN:en"})
@@ -163,12 +165,12 @@ def update_news():
                 when = email.utils.parsedate_to_datetime(pub)
             except Exception:
                 continue
-            if (now - when).days > NEWS_DAYS or not KEYWORDS.search(title):
+            if (now - when).days > NEWS_DAYS or not KEYWORDS.search(title) or not FINANCE.search(title):
                 continue
-            k = re.sub(r"[^a-z0-9]", "", title.lower())[:60]
-            if k in seen:
+            words = set(re.findall(r"[a-z0-9]{3,}", title.lower()))
+            if any(len(words & w) / max(1, len(words | w)) > 0.5 for w in seen):  # same story from another site
                 continue
-            seen.add(k)
+            seen.append(words)
             items.append({"date": when.date().isoformat(), "title": title, "source": src, "link": link, "_t": when.timestamp()})
         time.sleep(1)
     items.sort(key=lambda x: -x["_t"])
